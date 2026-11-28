@@ -46,6 +46,12 @@ export const adminUsersService = {
       body: status,
     }),
 
+  setRole: (userId: string, role: 'User' | 'Administrator') =>
+    apiRequest<AdminUser>(`/admin/users/${userId}/role`, {
+      method: 'PATCH',
+      body: { role },
+    }),
+
   delete: (userId: string) =>
     apiRequest<void>(`/admin/users/${userId}`, { method: 'DELETE' }),
 };

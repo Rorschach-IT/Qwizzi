@@ -1,4 +1,5 @@
 using Qwizzi.Application.Authentication.DTOs;
+using Qwizzi.Domain.Enums;
 
 namespace Qwizzi.Application.Authentication;
 
@@ -12,6 +13,7 @@ public interface IAccountService
     Task<List<AdminUserDto>> GetUsersAsync(string sortBy, string sortOrder, CancellationToken cancellationToken = default);
     Task<AuthenticatedUserDto?> ChangeUserUsernameAsync(Guid userId, string username, CancellationToken cancellationToken = default);
     Task<AuthenticatedUserDto?> ChangeUserEmailAsync(Guid userId, string email, CancellationToken cancellationToken = default);
+    Task<AdminRoleChangeResult?> ChangeUserRoleAsync(Guid actorId, Guid targetId, UserRole role, CancellationToken cancellationToken = default);
     Task<bool> SetStatusAsync(Guid actorId, Guid targetId, bool status, CancellationToken cancellationToken = default);
     Task<bool> DeleteUserAsync(Guid actorId, Guid targetId, CancellationToken cancellationToken = default);
 }

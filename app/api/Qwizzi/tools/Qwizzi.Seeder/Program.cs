@@ -1,22 +1,42 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Qwizzi.Domain.Entities;
 using Qwizzi.Domain.Enums;
 using Qwizzi.Infrastructure.Persistence;
-using Microsoft.Extensions.Configuration;
 
 namespace Qwizzi.Seeder;
 
 internal static class Program
 {
-    private static readonly string[] QuizTitles = ["Windows PowerShell", "Logic Gates", "East of Eden", "Silent Hill"];
+    private const string DemoPassword = "QwizziDemo!2026";
+    private const string HoneypotUsername = "Manager";
+    private const string HoneypotPassword = "ManagerDemo!2026";
+
+    private static readonly string[] QuizTitles =
+        ["Windows PowerShell", "Logic Gates", "East of Eden", "Silent Hill"];
+
+    private static readonly string[] SeedUsernames =
+    [
+        "ITGuy12", "East_Eden12", "GamerBoy14",
+        "Admin_main", "Admin_second", HoneypotUsername
+    ];
+
+    private static readonly string[] ProtectedEntityNames =
+        ["SecurityEvent", "SecurityAuditState"];
+
+    private enum CleanupMode
+    {
+        All = 1,
+        SeedOnly = 2
+    }
 
     private static async Task Main(string[] args)
     {
         var configuration = new ConfigurationBuilder()
             .AddUserSecrets(typeof(Program).Assembly)
             .Build();
-        
+
         var root = FindBackendRoot();
         var connectionString = configuration.GetConnectionString("Database")
                                ?? throw new InvalidOperationException(
@@ -39,9 +59,7 @@ internal static class Program
                 "Create and apply the migration before running the seeder.");
         }
 
-        var pendingMigrations =
-            await db.Database.GetPendingMigrationsAsync();
-
+        var pendingMigrations = await db.Database.GetPendingMigrationsAsync();
         if (pendingMigrations.Any())
         {
             throw new InvalidOperationException(
@@ -49,12 +67,30 @@ internal static class Program
                 "Run dotnet ef database update before running the seeder.");
         }
 
+        var mode = AskCleanupMode(db.Database.GetDbConnection().Database);
+        if (mode is null)
+        {
+            Console.WriteLine("Cancelled. No changes were made.");
+            return;
+        }
+
         await using var transaction = await db.Database.BeginTransactionAsync();
-        await RemovePreviousSeedAsync(db);
+
+        if (mode == CleanupMode.All)
+            await RemoveAllDataAsync(db);
+        else
+            await RemovePreviousSeedAsync(db);
+
+        DeleteStoredFiles(mode.Value, storageDirectory);
+
         var users = CreateUsers();
         var hasher = new PasswordHasher<User>();
-        foreach (var user in users.Values)
-            user.PasswordHash = hasher.HashPassword(user, "QwizziDemo!2026");
+        foreach (var (name, user) in users)
+        {
+            var password = name == HoneypotUsername ? HoneypotPassword : DemoPassword;
+            user.PasswordHash = hasher.HashPassword(user, password);
+        }
+
         db.Users.AddRange(users.Values);
         await db.SaveChangesAsync();
 
@@ -68,41 +104,158 @@ internal static class Program
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        Console.WriteLine("Seed complete: 5 users, 4 quizzes, 25 questions, 94 answers, 7 images and 1 completed attempt.");
-        Console.WriteLine("Demo password for all seeded users: QwizziDemo!2026");
+        Console.WriteLine("Seed complete: 6 users, 4 quizzes, 25 questions, 94 answers, 7 images and 1 completed attempt.");
+        Console.WriteLine($"Demo password for standard seeded users: {DemoPassword}");
+        Console.WriteLine($"Honeypot account: {HoneypotUsername} (inactive).");
+        Console.WriteLine($"Honeypot password: {HoneypotPassword}");
+    }
+
+    private static CleanupMode? AskCleanupMode(string databaseName)
+    {
+        Console.WriteLine($"Target database: {databaseName}");
+        Console.WriteLine("Choose cleanup mode:");
+        Console.WriteLine("  1 - Delete ALL data from the database (security audit log is kept)");
+        Console.WriteLine("  2 - Delete only data created by this seeder");
+
+        while (true)
+        {
+            Console.Write("Your choice (1 or 2): ");
+            var input = Console.ReadLine();
+
+            if (input is null)
+                throw new InvalidOperationException(
+                    "No input available. Run the seeder in an interactive terminal.");
+
+            switch (input.Trim())
+            {
+                case "2":
+                    return CleanupMode.SeedOnly;
+                case "1":
+                    Console.WriteLine();
+                    Console.WriteLine("WARNING: this removes ALL application data, including real users, quizzes,");
+                    Console.WriteLine("attempts and stored images.");
+                    Console.Write($"Type the database name ({databaseName}) to confirm: ");
+                    var confirmation = Console.ReadLine();
+                    return string.Equals(confirmation?.Trim(), databaseName, StringComparison.Ordinal)
+                        ? CleanupMode.All
+                        : null;
+                default:
+                    Console.WriteLine("Invalid choice. Enter 1 or 2.");
+                    break;
+            }
+        }
+    }
+
+    private static async Task RemoveAllDataAsync(AppDbContext db)
+    {
+        var entityTypes = db.Model.GetEntityTypes()
+            .Where(e => e.GetTableName() is not null)
+            .ToList();
+
+        var protectedTypes = entityTypes
+            .Where(e => ProtectedEntityNames.Contains(e.ClrType.Name))
+            .ToList();
+
+        var dependencies = protectedTypes
+            .SelectMany(e => e.GetForeignKeys())
+            .Where(fk => !protectedTypes.Contains(fk.PrincipalEntityType))
+            .ToList();
+
+        if (dependencies.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "Security audit tables have foreign keys to other tables. " +
+                "TRUNCATE ... CASCADE could remove audit entries, so full cleanup is blocked.");
+        }
+
+        var tables = entityTypes
+            .Except(protectedTypes)
+            .Select(e => QuoteTable(e.GetSchema(), e.GetTableName()!))
+            .Distinct()
+            .ToList();
+
+        if (tables.Count == 0)
+            return;
+
+#pragma warning disable EF1002
+        await db.Database.ExecuteSqlRawAsync(
+            $"TRUNCATE TABLE {string.Join(", ", tables)} RESTART IDENTITY CASCADE");
+#pragma warning restore EF1002
+    }
+
+    private static string QuoteTable(string? schema, string table) =>
+        schema is null ? $"\"{table}\"" : $"\"{schema}\".\"{table}\"";
+
+    private static void DeleteStoredFiles(CleanupMode mode, string storageDirectory)
+    {
+        var target = mode == CleanupMode.All
+            ? storageDirectory
+            : Path.Combine(
+                storageDirectory,
+                SeedSettings.StorageKeyPrefix.Replace('/', Path.DirectorySeparatorChar));
+
+        if (Directory.Exists(target))
+            Directory.Delete(target, recursive: true);
     }
 
     private static Dictionary<string, User> CreateUsers()
     {
-        var rows = new (string Name, string Email, UserRole Role)[]
+        var rows = new (string Name, string Email, UserRole Role, bool Status)[]
         {
-            ("ITGuy12", "itguy12@example.test", UserRole.User),
-            ("East_Eden12", "east.eden12@example.test", UserRole.User),
-            ("GamerBoy14", "gamerboy14@example.test", UserRole.User),
-            ("Admin_main", "admin.main@example.test", UserRole.Administrator),
-            ("Admin_second", "admin.second@example.test", UserRole.Administrator)
+            ("ITGuy12", "itguy12@example.test", UserRole.User, true),
+            ("East_Eden12", "east.eden12@example.test", UserRole.User, true),
+            ("GamerBoy14", "gamerboy14@example.test", UserRole.User, true),
+            ("Admin_main", "admin.main@example.test", UserRole.Administrator, true),
+            ("Admin_second", "admin.second@example.test", UserRole.Administrator, true),
+            (HoneypotUsername, "manager.qwizzi@gmail.com", (UserRole)1, false)
         };
-        return rows.ToDictionary(x => x.Name, x => new User { Username = x.Name, Email = x.Email, Role = x.Role, Status = true });
+
+        return rows.ToDictionary(
+            x => x.Name,
+            x => new User
+            {
+                Username = x.Name,
+                Email = x.Email,
+                Role = x.Role,
+                Status = x.Status
+            });
     }
 
     private static async Task<Dictionary<string, int>> GetCategoriesAsync(AppDbContext db)
     {
         var names = new[] { "IT Technology", "Movies", "Games" };
         foreach (var name in names)
-            if (!await db.QuizCategories.AnyAsync(c => c.Name == name)) db.QuizCategories.Add(new QuizCategory { Name = name });
+            if (!await db.QuizCategories.AnyAsync(c => c.Name == name))
+                db.QuizCategories.Add(new QuizCategory { Name = name });
         await db.SaveChangesAsync();
-        return await db.QuizCategories.Where(c => names.Contains(c.Name)).ToDictionaryAsync(c => c.Name, c => c.QuizCategoryId);
+        return await db.QuizCategories
+            .Where(c => names.Contains(c.Name))
+            .ToDictionaryAsync(c => c.Name, c => c.QuizCategoryId);
     }
 
-    private static async Task<Dictionary<string, ImageAsset>> CreateImagesAsync(AppDbContext db, Dictionary<string, User> users, string source, string storage)
+    private static async Task<Dictionary<string, ImageAsset>> CreateImagesAsync(
+        AppDbContext db, Dictionary<string, User> users, string source, string storage)
     {
         Directory.CreateDirectory(storage);
         var result = new Dictionary<string, ImageAsset>();
         for (var i = 1; i <= 7; i++)
         {
             var fileName = $"image-{i:00}.webp";
-            var bytes = await File.ReadAllBytesAsync(Path.Combine(source, fileName));
-            var (width, height) = ReadWebpDimensions(bytes);
+            var sourcePath = Path.Combine(source, fileName);
+            var bytes = await File.ReadAllBytesAsync(sourcePath);
+
+            int width;
+            int height;
+            try
+            {
+                (width, height) = ReadWebpDimensions(bytes);
+            }
+            catch (InvalidDataException exception)
+            {
+                throw new InvalidDataException(
+                    $"Cannot read seed image '{sourcePath}' ({bytes.Length} bytes).", exception);
+            }
+
             var owner = i <= 4 ? "ITGuy12" : i == 5 ? "East_Eden12" : "Admin_main";
             var key = $"{SeedSettings.StorageKeyPrefix}/{fileName}";
             var destination = Path.Combine(storage, key.Replace('/', Path.DirectorySeparatorChar));
@@ -120,23 +273,27 @@ internal static class Program
         return result;
     }
 
-    private static List<Quiz> CreateQuizzes(Dictionary<string, User> users, Dictionary<string, int> categories, Dictionary<string, ImageAsset> images)
+    private static List<Quiz> CreateQuizzes(
+        Dictionary<string, User> users, Dictionary<string, int> categories, Dictionary<string, ImageAsset> images)
     {
-        var result = new List<Quiz>
-        {
+        return
+        [
             BuildQuiz(users, categories, "Windows PowerShell", "IT Technology", "ITGuy12", QuizStatus.Approved, images["image-01.webp"], StandardQuestions("PowerShell")),
             BuildQuiz(users, categories, "Logic Gates", "IT Technology", "ITGuy12", QuizStatus.Approved, images["image-02.webp"], LogicQuestions(images)),
             BuildQuiz(users, categories, "East of Eden", "Movies", "East_Eden12", QuizStatus.Rejected, images["image-05.webp"], StandardQuestions("East of Eden", 10), users["Admin_second"], SeedSettings.RejectionReason),
             BuildQuiz(users, categories, "Silent Hill", "Games", "Admin_main", QuizStatus.Approved, images["image-06.webp"], SilentHillQuestions(images))
-        };
-        return result;
+        ];
     }
 
-    private static Quiz BuildQuiz(Dictionary<string, User> users, Dictionary<string, int> categories, string title, string category, string author, QuizStatus status, ImageAsset cover, List<Question> questions, User? moderator = null, string? reason = null) => new()
+    private static Quiz BuildQuiz(
+        Dictionary<string, User> users, Dictionary<string, int> categories, string title, string category,
+        string author, QuizStatus status, ImageAsset cover, List<Question> questions,
+        User? moderator = null, string? reason = null) => new()
     {
         Title = title, Description = $"Seed quiz: {title}", CategoryId = categories[category],
-        AuthorId = users[author].UserId, Author = users[author], Status = status, CoverImage = cover, Questions = questions,
-        VerifiedBy = moderator, VerifiedById = moderator?.UserId, VerifiedAt = DateTime.UtcNow, RejectionReason = reason
+        AuthorId = users[author].UserId, Author = users[author], Status = status, CoverImage = cover,
+        Questions = questions, VerifiedBy = moderator, VerifiedById = moderator?.UserId,
+        VerifiedAt = DateTime.UtcNow, RejectionReason = reason
     };
 
     private static List<Question> StandardQuestions(string topic, int count = 5) => Enumerable.Range(1, count)
@@ -183,7 +340,7 @@ internal static class Program
         await db.SaveChangesAsync();
         var oldImages = await db.ImageAssets.Where(i => i.StorageKey.StartsWith(SeedSettings.StorageKeyPrefix + "/")).ToListAsync();
         db.ImageAssets.RemoveRange(oldImages);
-        var oldUsers = await db.Users.Where(u => new[] { "ITGuy12", "East_Eden12", "GamerBoy14", "Admin_main", "Admin_second" }.Contains(u.Username)).ToListAsync();
+        var oldUsers = await db.Users.Where(u => SeedUsernames.Contains(u.Username)).ToListAsync();
         db.Users.RemoveRange(oldUsers);
         await db.SaveChangesAsync();
     }
@@ -191,7 +348,8 @@ internal static class Program
     private static void ValidateImages(string directory)
     {
         foreach (var file in SeedSettings.RequiredImageFileNames)
-            if (!File.Exists(Path.Combine(directory, file))) throw new FileNotFoundException($"Required seed image was not found: {Path.Combine(directory, file)}");
+            if (!File.Exists(Path.Combine(directory, file)))
+                throw new FileNotFoundException($"Required seed image was not found: {Path.Combine(directory, file)}");
     }
 
     private static string FindBackendRoot()
