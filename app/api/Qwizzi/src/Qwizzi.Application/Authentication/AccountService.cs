@@ -62,6 +62,35 @@ public sealed class AccountService(IUserRepository users, IPasswordService passw
         return true;
     }
 
+    public async Task<AdminRoleChangeResult?> ChangeUserRoleAsync(
+        Guid actorId,
+        Guid targetId,
+        UserRole role,
+        CancellationToken cancellationToken = default)
+    {
+        if (actorId == targetId || !Enum.IsDefined(role)) return null;
+        var user = await users.GetByIdAsync(targetId, cancellationToken);
+        if (user is null) return null;
+
+        var previousRole = user.Role;
+        if (previousRole == role)
+        {
+            return new AdminRoleChangeResult(ToAdminDto(user), previousRole.ToString(), false);
+        }
+
+        if (previousRole == UserRole.Administrator
+            && user.Status
+            && role != UserRole.Administrator
+            && await users.CountActiveAdministratorsAsync(cancellationToken) <= 1)
+        {
+            return null;
+        }
+
+        user.Role = role;
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return new AdminRoleChangeResult(ToAdminDto(user), previousRole.ToString(), true);
+    }
+
     public async Task<bool> DeleteUserAsync(Guid actorId, Guid targetId, CancellationToken cancellationToken = default)
     {
         if (actorId == targetId) return false;
@@ -95,4 +124,5 @@ public sealed class AccountService(IUserRepository users, IPasswordService passw
     }
 
     private static AuthenticatedUserDto ToDto(Qwizzi.Domain.Entities.User user) => new(user.UserId, user.Username, user.Email, user.Role.ToString(), user.MustChangePassword);
+    private static AdminUserDto ToAdminDto(Qwizzi.Domain.Entities.User user) => new(user.UserId, user.Username, user.Email, !string.IsNullOrWhiteSpace(user.PasswordHash), user.Role.ToString(), user.Status, user.CreatedAt);
 }

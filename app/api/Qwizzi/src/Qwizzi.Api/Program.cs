@@ -132,6 +132,7 @@ builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<ISecurityAuditService, SecurityAuditService>();
+builder.Services.AddScoped<ISecurityAlertEmailSender, SecurityAlertEmailSender>();
 builder.Services.AddScoped<IImageAssetService, ImageAssetService>();
 builder.Services.AddSingleton<LoginChallengeTracker>();
 builder.Services.AddHttpClient<ITurnstileVerifier, CloudflareTurnstileVerifier>(client =>

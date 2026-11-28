@@ -22,19 +22,25 @@ public sealed class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
     private readonly ISecurityAuditService _audit;
+    private readonly ISecurityAlertEmailSender _alertEmail;
     private readonly ITurnstileVerifier _turnstile;
     private readonly LoginChallengeTracker _loginChallenges;
+    private readonly IConfiguration _configuration;
 
     public AuthController(
         IAuthService authService,
         ISecurityAuditService audit,
+        ISecurityAlertEmailSender alertEmail,
         ITurnstileVerifier turnstile,
-        LoginChallengeTracker loginChallenges)
+        LoginChallengeTracker loginChallenges,
+        IConfiguration configuration)
     {
         _authService = authService;
         _audit = audit;
+        _alertEmail = alertEmail;
         _turnstile = turnstile;
         _loginChallenges = loginChallenges;
+        _configuration = configuration;
     }
 
     [AllowAnonymous]
@@ -91,6 +97,28 @@ public sealed class AuthController : ControllerBase
         [FromBody] LoginRequestDto request,
         CancellationToken cancellationToken)
     {
+        var canaryLogin = _configuration["SecurityAlerts:CanaryLogin"];
+        if (string.IsNullOrWhiteSpace(request.Website)
+            && !string.IsNullOrWhiteSpace(canaryLogin)
+            && string.Equals(request.Email.Trim(), canaryLogin.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            await _audit.RecordAsync(
+                null,
+                canaryLogin,
+                IpAddress,
+                "CanaryAccountLoginAttempt",
+                "A login attempt targeted the canary account",
+                false,
+                cancellationToken);
+            await _alertEmail.SendAsync(
+                "Qwizzi security alert: canary account login attempt",
+                $"A login attempt targeted the canary account.{Environment.NewLine}"
+                + $"Time (UTC): {DateTimeOffset.UtcNow:O}{Environment.NewLine}"
+                + $"IP address: {IpAddress ?? "unavailable"}",
+                cancellationToken);
+            return HandleFailure(AuthError.InvalidCredentials);
+        }
+
         if (string.IsNullOrWhiteSpace(request.Website))
         {
             var challengeRequired = _loginChallenges.IsChallengeRequired(request.Email)
@@ -135,6 +163,24 @@ public sealed class AuthController : ControllerBase
         if (result.Error == AuthError.InvalidCredentials)
         {
             _loginChallenges.RecordFailure(request.Email);
+            if (result.TargetUserId is Guid targetUserId)
+            {
+                var alertRaised = await _audit.RecordFailedLoginThresholdAsync(
+                    targetUserId,
+                    result.TargetUsername ?? request.Email,
+                    IpAddress,
+                    cancellationToken);
+                if (alertRaised)
+                {
+                    await _alertEmail.SendAsync(
+                        "Qwizzi security alert: repeated failed logins",
+                        $"At least five failed login attempts were recorded for one account within five minutes.{Environment.NewLine}"
+                        + $"Account: {result.TargetUsername ?? request.Email}{Environment.NewLine}"
+                        + $"Time (UTC): {DateTimeOffset.UtcNow:O}{Environment.NewLine}"
+                        + $"IP address: {IpAddress ?? "unavailable"}",
+                        cancellationToken);
+                }
+            }
         }
 
         if (!result.IsSuccess)

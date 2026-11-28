@@ -17,41 +17,49 @@ public sealed class SecurityAuditService(AppDbContext dbContext) : ISecurityAudi
         await dbContext.Database.ExecuteSqlRawAsync(
             $"SELECT pg_advisory_xact_lock({AdvisoryLockKey})",
             cancellationToken);
+        await AppendUnderLockAsync(userId, username, ipAddress, action, description, succeeded, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<bool> RecordFailedLoginThresholdAsync(
+        Guid userId,
+        string username,
+        string? ipAddress,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         await dbContext.Database.ExecuteSqlRawAsync(
-            "SELECT set_config('qwizzi.audit_write', 'on', true)",
+            $"SELECT pg_advisory_xact_lock({AdvisoryLockKey})",
             cancellationToken);
 
-        var state = await dbContext.SecurityAuditStates
-            .SingleOrDefaultAsync(item => item.Id == 1, cancellationToken);
-        if (state is null)
+        var since = DateTime.UtcNow.AddMinutes(-5);
+        var recentFailures = await dbContext.SecurityEvents.CountAsync(
+            entry => entry.UserId == userId
+                     && entry.Action == "Login"
+                     && !entry.Succeeded
+                     && entry.OccurredAt >= since,
+            cancellationToken);
+        var alreadyAlerted = await dbContext.SecurityEvents.AnyAsync(
+            entry => entry.UserId == userId
+                     && entry.Action == "FailedLoginThresholdReached"
+                     && entry.OccurredAt >= since,
+            cancellationToken);
+        if (recentFailures < 5 || alreadyAlerted)
         {
-            if (await dbContext.SecurityEvents.AnyAsync(cancellationToken))
-            {
-                throw new InvalidOperationException(
-                    "The security audit checkpoint is missing while audit events exist. Manual integrity recovery is required.");
-            }
-
-            state = new SecurityAuditState { Id = 1 };
-            dbContext.SecurityAuditStates.Add(state);
+            await transaction.CommitAsync(cancellationToken);
+            return false;
         }
-        var entry = new SecurityEvent
-        {
-            Sequence = state.LastSequence + 1,
-            UserId = userId,
-            Username = Truncate(username, 50),
-            IpAddress = Truncate(ipAddress, 64),
-            OccurredAt = DateTime.UtcNow,
-            Action = Truncate(action, 100) ?? string.Empty,
-            Description = Truncate(description, 2000) ?? string.Empty,
-            Succeeded = succeeded,
-            PreviousHash = state.LastHash
-        };
-        entry.EntryHash = ComputeHash(entry);
-        dbContext.SecurityEvents.Add(entry);
-        state.LastSequence = entry.Sequence;
-        state.LastHash = entry.EntryHash;
-        await dbContext.SaveChangesAsync(cancellationToken);
+
+        await AppendUnderLockAsync(
+            userId,
+            username,
+            ipAddress,
+            "FailedLoginThresholdReached",
+            "At least five failed login attempts were recorded for this account within five minutes",
+            false,
+            cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     public async Task<AuditVerificationResult> VerifyAsync(CancellationToken cancellationToken = default)
@@ -146,4 +154,49 @@ public sealed class SecurityAuditService(AppDbContext dbContext) : ISecurityAudi
 
     private static string? Truncate(string? value, int maxLength) =>
         value is { Length: > 0 } ? value[..Math.Min(value.Length, maxLength)] : value;
+
+    private async Task AppendUnderLockAsync(
+        Guid? userId,
+        string? username,
+        string? ipAddress,
+        string action,
+        string description,
+        bool succeeded,
+        CancellationToken cancellationToken)
+    {
+        await dbContext.Database.ExecuteSqlRawAsync(
+            "SELECT set_config('qwizzi.audit_write', 'on', true)",
+            cancellationToken);
+        var state = await dbContext.SecurityAuditStates
+            .SingleOrDefaultAsync(item => item.Id == 1, cancellationToken);
+        if (state is null)
+        {
+            if (await dbContext.SecurityEvents.AnyAsync(cancellationToken))
+            {
+                throw new InvalidOperationException(
+                    "The security audit checkpoint is missing while audit events exist. Manual integrity recovery is required.");
+            }
+
+            state = new SecurityAuditState { Id = 1 };
+            dbContext.SecurityAuditStates.Add(state);
+        }
+
+        var entry = new SecurityEvent
+        {
+            Sequence = state.LastSequence + 1,
+            UserId = userId,
+            Username = Truncate(username, 50),
+            IpAddress = Truncate(ipAddress, 64),
+            OccurredAt = DateTime.UtcNow,
+            Action = Truncate(action, 100) ?? string.Empty,
+            Description = Truncate(description, 2000) ?? string.Empty,
+            Succeeded = succeeded,
+            PreviousHash = state.LastHash
+        };
+        entry.EntryHash = ComputeHash(entry);
+        dbContext.SecurityEvents.Add(entry);
+        state.LastSequence = entry.Sequence;
+        state.LastHash = entry.EntryHash;
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
 }

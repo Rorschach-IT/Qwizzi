@@ -5,13 +5,18 @@ using Qwizzi.Api.Authentication;
 using Qwizzi.Application.Authentication;
 using Qwizzi.Application.Authentication.DTOs;
 using Qwizzi.Application.Security;
+using Qwizzi.Domain.Enums;
 
 namespace Qwizzi.Api.Controllers;
 
 [ApiController]
 [Route("api/admin/users")]
 [Authorize(Policy = AuthorizationPolicies.AdministratorOnly)]
-public sealed class AdminUsersController(IAccountService accounts, IAuthService auth, ISecurityAuditService audit) : ControllerBase
+public sealed class AdminUsersController(
+    IAccountService accounts,
+    IAuthService auth,
+    ISecurityAuditService audit,
+    ISecurityAlertEmailSender alertEmail) : ControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] AdminCreateUserRequestDto request, CancellationToken ct)
@@ -54,6 +59,70 @@ public sealed class AdminUsersController(IAccountService accounts, IAuthService 
         }
         await audit.RecordAsync(ActorId, User.Identity?.Name, IpAddress, status ? "UserActivated" : "UserBlocked", $"Administrator changed account status to {status}", true, ct);
         return NoContent();
+    }
+
+    [HttpPatch("{userId:guid}/role")]
+    public async Task<IActionResult> SetRole(
+        Guid userId,
+        [FromBody] ChangeUserRoleRequestDto request,
+        CancellationToken ct)
+    {
+        if (!Enum.TryParse<UserRole>(request.Role, true, out var role)
+            || !Enum.IsDefined(role))
+        {
+            await audit.RecordAsync(
+                ActorId,
+                User.Identity?.Name,
+                IpAddress,
+                "UserRoleChangeFailed",
+                "Administrator submitted an invalid user role",
+                false,
+                ct);
+            return BadRequest(new { message = "Role must be User or Administrator." });
+        }
+
+        var result = await accounts.ChangeUserRoleAsync(ActorId, userId, role, ct);
+        if (result is null)
+        {
+            await audit.RecordAsync(
+                ActorId,
+                User.Identity?.Name,
+                IpAddress,
+                "UserRoleChangeFailed",
+                $"Administrator role change to {role} was rejected",
+                false,
+                ct);
+            return Conflict(new { message = "User does not exist, cannot change your own role, or this is the last active administrator." });
+        }
+
+        if (!result.Changed)
+        {
+            return Ok(result.User);
+        }
+
+        var description = $"Administrator changed role for user {result.User.Username} from {result.PreviousRole} to {role}";
+        await audit.RecordAsync(
+            ActorId,
+            User.Identity?.Name,
+            IpAddress,
+            "UserRoleChanged",
+            description,
+            true,
+            ct);
+
+        if (role == UserRole.Administrator)
+        {
+            await alertEmail.SendAsync(
+                "Qwizzi security alert: administrator role granted",
+                $"{description}.{Environment.NewLine}"
+                + $"Target email: {result.User.Email}{Environment.NewLine}"
+                + $"Changed by: {User.Identity?.Name ?? "unknown"}{Environment.NewLine}"
+                + $"Time (UTC): {DateTimeOffset.UtcNow:O}{Environment.NewLine}"
+                + $"IP address: {IpAddress ?? "unavailable"}",
+                ct);
+        }
+
+        return Ok(result.User);
     }
 
     [HttpDelete("{userId:guid}")]

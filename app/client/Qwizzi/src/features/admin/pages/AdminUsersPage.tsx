@@ -157,6 +157,21 @@ export function AdminUsersPage() {
     }
   }
 
+  async function toggleRole(user: AdminUser) {
+    const role = user.role === 'Administrator' ? 'User' : 'Administrator';
+    const action = role === 'Administrator' ? 'grant administrator access to' : 'remove administrator access from';
+    if (!window.confirm(`Are you sure you want to ${action} ${user.username}?`)) return;
+    setActionError('');
+    try {
+      await adminUsersService.setRole(user.userId, role);
+      reloadUsers();
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Unable to change this user role.',
+      );
+    }
+  }
+
   async function deleteUser(user: AdminUser) {
     if (!window.confirm(`Permanently delete ${user.username}?`)) return;
     setActionError('');
@@ -262,6 +277,14 @@ export function AdminUsersPage() {
                     <td>
                       <div className="row-actions">
                         <button type="button" className="icon-button" aria-label={`Edit ${user.username}`} onClick={() => startEditing(user)}><Pencil size={16} /></button>
+                        <button
+                          type="button"
+                          className="status-action"
+                          onClick={() => void toggleRole(user)}
+                          disabled={user.userId === currentUser?.userId}
+                        >
+                          {user.role === 'Administrator' ? 'Remove admin' : 'Make admin'}
+                        </button>
                         <button type="button" className={`status-action${user.status ? ' deactivate-action' : ''}`} onClick={() => void toggleStatus(user)} disabled={user.userId === currentUser?.userId}>{user.status ? 'Deactivate' : 'Activate'}</button>
                         <button type="button" className="icon-button danger-icon-button" aria-label={`Delete ${user.username}`} onClick={() => void deleteUser(user)} disabled={user.userId === currentUser?.userId}><Trash2 size={16} /></button>
                       </div>
