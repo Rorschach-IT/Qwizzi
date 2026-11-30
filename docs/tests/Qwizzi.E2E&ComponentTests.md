@@ -95,29 +95,19 @@ The `projects` section of `playwright.config.ts` defines the browsers and device
 
 Active projects:
 
-| Project          | Description                            |
-| ---------------- | -------------------------------------- |
-| `chromium`       | Desktop Chromium                       |
-| `firefox`        | Desktop Firefox                        |
-| `webkit`         | Desktop Safari engine                  |
-| `Mobile Chrome`  | Pixel 5 emulation                      |
-| `Mobile Safari`  | iPhone 12 emulation                    |
-| `Microsoft Edge` | Installed Edge (`channel: 'msedge'`)   |
-| `Google Chrome`  | Installed Chrome (`channel: 'chrome'`) |
-
-Run a single project during development:
-
-```powershell
-npx playwright test --project=chromium
-```
-
-Quote names containing spaces:
-
-```powershell
-npx playwright test --project="Mobile Chrome"
-```
+| Project          | Group   | Description                            |
+| ---------------- | ------- | -------------------------------------- |
+| `chromium`       | Desktop | Desktop Chromium                       |
+| `firefox`        | Desktop | Desktop Firefox                        |
+| `webkit`         | Desktop | Desktop Safari engine                  |
+| `Microsoft Edge` | Desktop | Installed Edge (`channel: 'msedge'`)   |
+| `Google Chrome`  | Desktop | Installed Chrome (`channel: 'chrome'`) |
+| `Mobile Chrome`  | Mobile  | Pixel 5 emulation                      |
+| `Mobile Safari`  | Mobile  | iPhone 12 emulation                    |
 
 Edge and Chrome use browsers installed in the system, so they must be available on the machine. Mobile projects emulate screen size, user agent, and touch input. They are not real devices.
+
+Project names are used by the `--project` option. Names containing spaces must be quoted.
 
 ### 1.4.3 Updating this documentation
 
@@ -135,6 +125,7 @@ Update at least these sections:
 
 - 1.4.1 Environment variables,
 - 1.4.2 Projects (browsers and devices),
+- 1.6.2 Running desktop and mobile projects separately, including the `package.json` scripts,
 - 1.6 Running tests, if commands change.
 
 ## 1.5 Generating test code with Codegen
@@ -153,6 +144,9 @@ Useful variations:
 # Record against a specific browser engine
 npx playwright codegen --browser=webkit http://localhost:(portNumber)
 
+# Record with a mobile device emulation
+npx playwright codegen --device="Pixel 5" http://localhost:(portNumber)
+
 # Save output directly to a file
 npx playwright codegen --target=playwright-test -o e2e/login.spec.ts http://localhost:(portNumber)
 ```
@@ -165,7 +159,7 @@ Review generated assertions before saving them. Codegen can choose locators that
 
 ## 1.6 Running tests
 
-Run all tests from all folders under `testDir` (`e2e`):
+Run all tests from all folders under `testDir` (`e2e`) in **all** active projects, desktop and mobile:
 
 ```powershell
 npx playwright test
@@ -184,18 +178,105 @@ npx playwright test e2e/guest/                 # run all tests in a folder
 npx playwright test home.spec.ts               # run a single file
 npx playwright test home.spec.ts:15            # run the test starting at line 15
 npx playwright test -g "Home page"             # run tests with a matching title
-npx playwright test --project=chromium         # run in one browser project
 npx playwright test --last-failed              # rerun only failed tests
 ```
 
-### 1.6.2 Visible browser and debugging
+### 1.6.2 Running desktop and mobile projects separately
+
+Desktop and mobile projects are run separately because the application layout differs between them. For example, on a mobile viewport the main navigation is hidden behind the "Open navigation menu" button.
+
+**Desktop projects only:**
+
+```powershell
+npx playwright test --project=chromium --project=firefox --project=webkit --project="Microsoft Edge" --project="Google Chrome"
+```
+
+**Mobile projects only:**
+
+```powershell
+npx playwright test --project="Mobile Chrome" --project="Mobile Safari"
+```
+
+The mobile projects share the `Mobile` prefix, so a wildcard can be used instead:
+
+```powershell
+npx playwright test --project="Mobile *"
+```
+
+**A single project** (recommended during development):
+
+```powershell
+npx playwright test --project=chromium
+npx playwright test --project="Mobile Chrome"
+```
+
+#### npm scripts
+
+To avoid typing long commands, add scripts to `package.json`:
+
+```json
+{
+  "scripts": {
+    "test:desktop": "playwright test --project=chromium --project=firefox --project=webkit --project=\"Microsoft Edge\" --project=\"Google Chrome\"",
+    "test:mobile": "playwright test --project=\"Mobile *\"",
+    "test:desktop:ui": "playwright test --ui --project=chromium --project=firefox --project=webkit --project=\"Microsoft Edge\" --project=\"Google Chrome\"",
+    "test:mobile:ui": "playwright test --ui --project=\"Mobile *\""
+  }
+}
+```
+
+Usage:
+
+```powershell
+npm run test:desktop
+npm run test:mobile
+npm run test:desktop:ui
+npm run test:mobile:ui
+```
+
+Merge these entries with the existing `scripts` object. Do not create a second `scripts` key.
+
+#### Writing tests for both desktop and mobile
+
+Use the `isMobile` fixture when the layout differs. Example: open the navigation menu on mobile before using the main navigation:
+
+```ts
+import { test, expect, type Page } from '@playwright/test';
+
+async function openMainNavigation(page: Page, isMobile: boolean) {
+  if (isMobile) {
+    await page.getByRole('button', { name: 'Open navigation menu' }).click();
+  }
+  return page.getByRole('navigation', { name: 'Main navigation' });
+}
+
+test('Browse link opens the Browse page', async ({ page, isMobile }) => {
+  await page.goto('/');
+
+  const mainNav = await openMainNavigation(page, isMobile);
+  await mainNav.getByRole('link', { name: 'Browse' }).click();
+
+  await expect(page).toHaveURL('/browse');
+});
+```
+
+To skip a test on mobile entirely:
+
+```ts
+test('Desktop navigation only', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Desktop navigation only');
+  // ...
+});
+```
+
+### 1.6.3 Visible browser and debugging
 
 ```powershell
 npx playwright test --headed                   # run with visible browser
 npx playwright test --debug                    # run with the Playwright Inspector
 ```
 
-### 1.6.3 UI Mode (interactive runner)
+### 1.6.4 UI Mode (interactive runner)
 
 UI Mode is a graphical test runner. It shows all test files in a sidebar, lets you run individual tests, and displays a timeline of steps, page snapshots, console output, and network requests.
 
@@ -208,6 +289,7 @@ Open UI Mode for one file or one project:
 ```powershell
 npx playwright test home.spec.ts --ui
 npx playwright test --project=chromium --ui
+npx playwright test --project="Mobile Chrome" --ui
 ```
 
 In UI Mode:
@@ -220,7 +302,7 @@ In UI Mode:
 
 Because every test runs for each active project, select a single project in the UI Mode filter while developing.
 
-### 1.6.4 Reports
+### 1.6.5 Reports
 
 Open the HTML report after a run:
 
@@ -234,5 +316,6 @@ npx playwright show-report
 - Use `baseURL` from `playwright.config.ts` so tests can use relative paths (`page.goto('/login')`).
 - Do not hardcode the application URL in tests. Keep it in `.env`.
 - Add assertions after steps that change the page or application state: `toHaveURL` for navigation and `toBeVisible` / `toHaveText` for expected content.
+- Run desktop and mobile projects separately. A test that works on desktop can fail on mobile when elements are hidden in a collapsed menu.
 - E2E tests here should run against a locally running instance of the application (or a dedicated test/staging environment), not production.
 - Do not commit `.env`, `playwright-report/`, or `test-results/`.
