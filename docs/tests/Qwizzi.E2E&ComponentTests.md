@@ -34,7 +34,7 @@ During setup you'll be prompted to:
 
 - Choose TypeScript (default, and required for this project).
 - Choose a tests folder name (e.g. `e2e`).
-- Add a GitHub Actions workflow (not necesary, optional).
+- Add a GitHub Actions workflow (not necessary, optional).
 - Install Playwright browsers (recommended: yes).
 
 This creates:
@@ -49,7 +49,95 @@ If browsers weren't installed automatically, or need reinstalling:
 npx playwright install
 ```
 
-## 1.4 Generating test code with Codegen
+## 1.4 Configuration
+
+### 1.4.1 Environment variables
+
+The application URL is not hardcoded in tests. `playwright.config.ts` loads the `.env` file with `dotenv` and passes `BASE_URL` to Playwright:
+
+```ts
+import dotenv from 'dotenv';
+import path from 'path';
+
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+
+export default defineConfig({
+  use: {
+    baseURL: process.env.BASE_URL,
+  },
+});
+```
+
+Required variable in the `.env` file:
+
+```env
+BASE_URL=http://localhost:5173
+```
+
+- The path in `dotenv.config(...)` is resolved from the folder containing `playwright.config.ts`. Adjust the number of `..` segments if the folder structure changes.
+- `BASE_URL` must include the protocol (`http://` or `https://`).
+- Tests use relative paths. Playwright appends them to `BASE_URL` automatically:
+
+```ts
+await page.goto('/');
+await expect(page).toHaveURL('/');
+```
+
+If a test fails with an invalid URL error, check whether `BASE_URL` was loaded:
+
+```powershell
+npx playwright test --list
+```
+
+### 1.4.2 Projects (browsers and devices)
+
+The `projects` section of `playwright.config.ts` defines the browsers and devices on which tests run. **Every test runs once for each active project.** With 7 active projects, 10 tests run 70 times.
+
+Active projects:
+
+| Project          | Description                            |
+| ---------------- | -------------------------------------- |
+| `chromium`       | Desktop Chromium                       |
+| `firefox`        | Desktop Firefox                        |
+| `webkit`         | Desktop Safari engine                  |
+| `Mobile Chrome`  | Pixel 5 emulation                      |
+| `Mobile Safari`  | iPhone 12 emulation                    |
+| `Microsoft Edge` | Installed Edge (`channel: 'msedge'`)   |
+| `Google Chrome`  | Installed Chrome (`channel: 'chrome'`) |
+
+Run a single project during development:
+
+```powershell
+npx playwright test --project=chromium
+```
+
+Quote names containing spaces:
+
+```powershell
+npx playwright test --project="Mobile Chrome"
+```
+
+Edge and Chrome use browsers installed in the system, so they must be available on the machine. Mobile projects emulate screen size, user agent, and touch input. They are not real devices.
+
+### 1.4.3 Updating this documentation
+
+**When `playwright.config.ts` changes significantly, update this document.**
+
+Changes that require a documentation update:
+
+- adding, removing, or renaming a project (browser or device),
+- changing `baseURL`, the `.env` path, or required environment variables,
+- changing `testDir`, `reporter`, timeouts, retries, or `workers`,
+- adding `webServer`, global setup, or authentication state files,
+- changing the commands required to run tests.
+
+Update at least these sections:
+
+- 1.4.1 Environment variables,
+- 1.4.2 Projects (browsers and devices),
+- 1.6 Running tests, if commands change.
+
+## 1.5 Generating test code with Codegen
 
 Playwright's codegen tool records browser interactions and emits ready-to-use TypeScript test code — a fast way to bootstrap a new E2E test or discover selectors on a page:
 
@@ -62,193 +150,89 @@ This opens a browser plus the Playwright Inspector. As you click, type, and navi
 Useful variations:
 
 ```powershell
- Record against a specific browser engine
+# Record against a specific browser engine
 npx playwright codegen --browser=webkit http://localhost:(portNumber)
 
- Save output directly to a file
-npx playwright codegen --target=playwright-test -o tests/login.spec.ts http://localhost:(portNumber)
+# Save output directly to a file
+npx playwright codegen --target=playwright-test -o e2e/login.spec.ts http://localhost:(portNumber)
 ```
 
-## 1.5 Running tests
+### 1.5.1 Adding assertions while recording
+
+The codegen toolbar contains three assertion buttons: **assert visibility**, **assert text**, and **assert value**. Click a button, then click the element on the page. Playwright adds the matching `expect` line to the generated code.
+
+Review generated assertions before saving them. Codegen can choose locators that are too fragile.
+
+## 1.6 Running tests
+
+Run all tests from all folders under `testDir` (`e2e`):
 
 ```powershell
 npx playwright test
 ```
 
-Common options:
+Check which tests Playwright found without running them:
 
 ```powershell
-npx playwright test --headed         run with visible browser
-npx playwright test --ui             interactive UI mode (recommended for debugging)
-npx playwright test tests/login.spec.ts    run a single file
-npx playwright show-report           open the HTML report after a run
+npx playwright test --list
 ```
 
-## 1.6 Notes
+### 1.6.1 Selecting tests
+
+```powershell
+npx playwright test e2e/guest/                 # run all tests in a folder
+npx playwright test home.spec.ts               # run a single file
+npx playwright test home.spec.ts:15            # run the test starting at line 15
+npx playwright test -g "Home page"             # run tests with a matching title
+npx playwright test --project=chromium         # run in one browser project
+npx playwright test --last-failed              # rerun only failed tests
+```
+
+### 1.6.2 Visible browser and debugging
+
+```powershell
+npx playwright test --headed                   # run with visible browser
+npx playwright test --debug                    # run with the Playwright Inspector
+```
+
+### 1.6.3 UI Mode (interactive runner)
+
+UI Mode is a graphical test runner. It shows all test files in a sidebar, lets you run individual tests, and displays a timeline of steps, page snapshots, console output, and network requests.
+
+```powershell
+npx playwright test --ui
+```
+
+Open UI Mode for one file or one project:
+
+```powershell
+npx playwright test home.spec.ts --ui
+npx playwright test --project=chromium --ui
+```
+
+In UI Mode:
+
+- Click the run icon next to a test or folder to run only that item.
+- Click the run-all button at the top to run every visible test.
+- Click a step to view the page state at that moment.
+- Enable watch mode (eye icon) to rerun tests when files change.
+- Use the filter field to show specific tests or projects.
+
+Because every test runs for each active project, select a single project in the UI Mode filter while developing.
+
+### 1.6.4 Reports
+
+Open the HTML report after a run:
+
+```powershell
+npx playwright show-report
+```
+
+## 1.7 Notes
 
 - Prefer `data-testid` attributes (or accessible roles/labels) as selectors for stability over text/CSS that may change.
-- Use `playwright.config.ts` to define a `baseURL` so tests can use relative paths (`page.goto('/login')`).
+- Use `baseURL` from `playwright.config.ts` so tests can use relative paths (`page.goto('/login')`).
+- Do not hardcode the application URL in tests. Keep it in `.env`.
+- Add assertions after steps that change the page or application state: `toHaveURL` for navigation and `toBeVisible` / `toHaveText` for expected content.
 - E2E tests here should run against a locally running instance of the application (or a dedicated test/staging environment), not production.
-
-<br>
-<br>
-
----
-
-# 2. Qwizzi.E2E_And_ComponentTests / Cypress (TypeScript)
-
-**Navigate to `app/client/Qwizzi/tests/Qwizzi.E2E_And_ComponentTests/Cypress`**.
-
-This folder contains **Cypress** tests written in **TypeScript**, covering both full end-to-end (E2E) flows and isolated **component testing**.
-
-## 2.1 Prerequisites
-
-- Node.js LTS (18.x or newer).
-
-```powershell
-node --version
-npm --version
-```
-
-## 2.2 Initialize the project
-
-```powershell
-cd Qwizzi.E2E_And_ComponentTests\Cypress
-npm init -y
-```
-
-## 2.3 Install Cypress and TypeScript support
-
-```powershell
-npm install --save-dev cypress typescript
-```
-
-## 2.4 Open Cypress for first-time setup
-
-```powershell
-npx cypress open
-```
-
-This launches the Cypress Launchpad, which guides you through choosing a testing type:
-
-- **E2E Testing** — generates `cypress.config.ts`, `cypress/e2e/`, `cypress/support/`, `cypress/fixtures/`.
-- **Component Testing** — detects the frontend framework/bundler (React, Vue, etc.) in use and scaffolds the matching configuration (e.g. `cypress/component/`, `cypress/support/component.ts`).
-
-Both can be configured within the same project; Cypress will merge the relevant sections into `cypress.config.ts`.
-
-## 2.5 TypeScript configuration
-
-Add a `tsconfig.json` inside the `cypress` folder (or project root) so Cypress and your editor type-check test files correctly:
-
-```json
-{
-  "compilerOptions": {
-    "target": "ES2019",
-    "lib": ["ES2019", "DOM"],
-    "types": ["cypress", "node"],
-    "module": "CommonJS",
-    "moduleResolution": "node",
-    "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true
-  },
-  "include": ["**/*.ts"]
-}
-```
-
-Ensure spec files use the `.cy.ts` extension (e.g. `login.cy.ts`), which Cypress picks up by default for TypeScript specs.
-
-## 2.6 Configuring E2E testing
-
-Example minimal `cypress.config.ts` for E2E against a local dev server:
-
-```typescript
-import { defineConfig } from 'cypress';
-
-export default defineConfig({
-  e2e: {
-    baseUrl: 'http://localhost:5173',
-    specPattern: 'cypress/e2e/**/*.cy.ts',
-    supportFile: 'cypress/support/e2e.ts',
-  },
-});
-```
-
-Example E2E spec (`cypress/e2e/login.cy.ts`):
-
-```typescript
-describe('Login flow', () => {
-  it('logs in with valid test credentials', () => {
-    cy.visit('/login');
-    cy.get('[data-testid="email"]').type('test.user@example.com');
-    cy.get('[data-testid="password"]').type('Test!Password123');
-    cy.get('[data-testid="submit"]').click();
-    cy.url().should('include', '/dashboard');
-  });
-});
-```
-
-## 2.7 Configuring Component Testing
-
-Component testing mounts individual UI components in isolation (no full app/server needed) to verify rendering, props, and interactions. The `component` block in `cypress.config.ts` specifies the dev server/bundler and framework, e.g. for a Vite + React project:
-
-```typescript
-import { defineConfig } from 'cypress';
-
-export default defineConfig({
-  component: {
-    devServer: {
-      framework: 'react',
-      bundler: 'vite',
-    },
-    specPattern: 'cypress/component/**/*.cy.tsx',
-  },
-});
-```
-
-Example component spec (`cypress/component/Button.cy.tsx`):
-
-```typescript
-import Button from "../../src/components/Button";
-
-describe("Button component", () => {
-  it("renders the given label and handles click", () => {
-    const onClick = cy.stub().as("onClick");
-    cy.mount(<Button label="Submit" onClick={onClick} />);
-    cy.contains("Submit").click();
-    cy.get("@onClick").should("have.been.called");
-  });
-});
-```
-
-## 2.8 Running tests
-
-Interactive mode (opens the Cypress UI, pick E2E or Component runner):
-
-```powershell
-npx cypress open
-```
-
-Headless mode (CI-friendly):
-
-```powershell
-npx cypress run                      all E2E specs
-npx cypress run --component          all component specs
-npx cypress run --spec "cypress/e2e/login.cy.ts"
-```
-
-## 2.9 Notes
-
-- Keep E2E specs under `cypress/e2e/**/*.cy.ts` and component specs under `cypress/component/**/*.cy.tsx` (or `.cy.ts` for non-JSX components) to match the default `specPattern`s.
-- Use `cypress/fixtures/` for static test data and `cypress/support/commands.ts` for custom reusable commands (e.g. a `cy.login()` helper).
-- As with Playwright, E2E specs should target a local/dev/staging instance of the application, never production.
-
----
-
-# Summary
-
-| Folder                                     | Stack                   | Purpose                                                                        |
-| ------------------------------------------ | ----------------------- | ------------------------------------------------------------------------------ |
-| `Qwizzi.SecurityTests/Playwright`          | Playwright + Python     | Security-oriented automation: form fuzzing, input validation, local app checks |
-| `Qwizzi.E2E_And_ComponentTests/Playwright` | Playwright + TypeScript | Full browser E2E flow testing                                                  |
-| `Qwizzi.E2E_And_ComponentTests/Cypress`    | Cypress + TypeScript    | E2E flow testing + isolated component testing                                  |
+- Do not commit `.env`, `playwright-report/`, or `test-results/`.

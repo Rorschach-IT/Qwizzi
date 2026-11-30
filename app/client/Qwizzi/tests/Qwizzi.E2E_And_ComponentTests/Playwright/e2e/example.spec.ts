@@ -1,3 +1,9 @@
+/* 
+
+==========
+This file is a sample Playwright test file. It is commented out because it is not used in the current test suite.
+==========
+
 import { test, expect } from '@playwright/test';
 
 test('has title', async ({ page }) => {
@@ -16,3 +22,4 @@ test('get started link', async ({ page }) => {
   // Expects page to have a heading with the name of Installation.
   await expect(page.getByRole('heading', { name: 'Installation' })).toBeVisible();
 });
+*/

@@ -24,14 +24,20 @@ test('Home page and shows all guest content', async ({ page }) => {
   ).toBeVisible();
 
   await page.getByRole('link', { name: 'Explore quizzes' }).first().click();
+  await expect(page).toHaveURL('/browse');
+  await expect(page.getByText('Find something fascinating.')).toBeVisible();
 
   await page
     .getByRole('navigation', { name: 'Footer navigation' })
     .getByRole('link', { name: 'Home' })
     .click();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByText('Curiosity looks good on you.')).toBeVisible();
 
   await page
     .getByRole('region', { name: 'What you can do with Qwizzi' })
     .getByRole('link', { name: 'Explore quizzes' })
     .click();
+  await expect(page).toHaveURL('/browse');
+  await expect(page.getByText('Find something fascinating.')).toBeVisible();
 });
