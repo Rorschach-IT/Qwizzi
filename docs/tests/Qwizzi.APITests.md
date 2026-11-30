@@ -1,4 +1,6 @@
-# Installation
+# 1. Schemathesis
+
+## 1.1 Installation
 
 1. Navigate to the test directory:
 
@@ -41,7 +43,7 @@
 
    The installed version must support HTML reporting and the `--report-html-path` option.
 
-# Before running tests
+## 1.2 Before running tests
 
 - Start Qwizzi.Api at `https://localhost:7275`.
 - Place the OpenAPI document in this directory as `openapi.json`.
@@ -52,17 +54,7 @@
   - `AdminUsers`
   - `Auth`
 
-## Local HTTPS configuration
-
-Every test run below includes:
-
-```text
---tls-verify=false
-```
-
-Use this setting only for your controlled local test environment. Do not use it for production or untrusted remote servers.
-
-For environments with a correctly trusted certificate, remove this option to retain TLS certificate verification.
+### 1.2.1 Operation tags
 
 Declaring tags only in the top-level `tags` array is not enough. Each operation must reference its tag, for example:
 
@@ -85,7 +77,19 @@ Declaring tags only in the top-level `tags` array is not enough. Each operation 
 
 This is an illustrative fragment, not the complete Qwizzi schema.
 
-## Authentication and CSRF
+### 1.2.2 Local HTTPS configuration
+
+Every test run below includes:
+
+```text
+--tls-verify=false
+```
+
+Use this setting only for your controlled local test environment. Do not use it for production or untrusted remote servers.
+
+For environments with a correctly trusted certificate, remove this option to retain TLS certificate verification.
+
+### 1.2.3 Authentication and CSRF
 
 The commands below select operations and generate reports. They do not automatically:
 
@@ -101,11 +105,11 @@ Without valid authentication and CSRF handling, many requests may return `401`, 
 
 Do not use your main administrator account as disposable test data.
 
-# Usage
+## 1.3 Usage
 
 Run the following commands from the directory containing `openapi.json`.
 
-## Health check
+### 1.3.1 Health check
 
 Test only the `GET /api/health` operation:
 
@@ -123,7 +127,7 @@ This command does not test the whole API. It selects only the specified method a
 
 If your health endpoint has a different path, update `--include-path`.
 
-## Console output and HTML reports
+### 1.3.2 Console output and HTML reports
 
 HTML reporting supplements the normal console output.
 
@@ -137,7 +141,7 @@ Schemathesis-report/<tag>/<phase>/index.html
 
 Running the same tag and phase again reuses the same report directory. Copy previous reports elsewhere if you need to retain them.
 
-# Testing phases
+## 1.4 Testing phases
 
 | Phase      | Practical meaning                                                                                                                    |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -148,7 +152,7 @@ Running the same tag and phase again reuses the same report directory. Copy prev
 
 The correct phase name is `stateful`, not `statefull`.
 
-## Generation limits
+### 1.4.1 Generation limits
 
 The examples below use:
 
@@ -164,11 +168,11 @@ Its meaning depends on the phase:
 
 Four phases mean four separate test runs per tag, not exactly four HTTP requests or four generated test cases.
 
-# Account tests
+## 1.5 Account tests
 
 These runs select operations tagged `Account`.
 
-## Account — examples
+### 1.5.1 Account — examples
 
 ```powershell
 schemathesis run .\openapi.json `
@@ -181,7 +185,7 @@ schemathesis run .\openapi.json `
   --report-html-path .\Schemathesis-report\Account\examples
 ```
 
-## Account — coverage
+### 1.5.2 Account — coverage
 
 ```powershell
 schemathesis run .\openapi.json `
@@ -194,7 +198,7 @@ schemathesis run .\openapi.json `
   --report-html-path .\Schemathesis-report\Account\coverage
 ```
 
-## Account — fuzzing
+### 1.5.3 Account — fuzzing
 
 ```powershell
 schemathesis run .\openapi.json `
@@ -207,7 +211,7 @@ schemathesis run .\openapi.json `
   --report-html-path .\Schemathesis-report\Account\fuzzing
 ```
 
-## Account — stateful
+### 1.5.4 Account — stateful
 
 ```powershell
 schemathesis run .\openapi.json `
@@ -220,13 +224,13 @@ schemathesis run .\openapi.json `
   --report-html-path .\Schemathesis-report\Account\stateful
 ```
 
-# AdminUsers tests
+## 1.6 AdminUsers tests
 
 These runs select operations tagged `AdminUsers`.
 
 For meaningful authorized testing, prepare an administrator session separately and use disposable target accounts.
 
-## AdminUsers — examples
+### 1.6.1 AdminUsers — examples
 
 ```powershell
 schemathesis run .\openapi.json `
@@ -239,7 +243,7 @@ schemathesis run .\openapi.json `
   --report-html-path .\Schemathesis-report\AdminUsers\examples
 ```
 
-## AdminUsers — coverage
+### 1.6.2 AdminUsers — coverage
 
 ```powershell
 schemathesis run .\openapi.json `
@@ -252,7 +256,7 @@ schemathesis run .\openapi.json `
   --report-html-path .\Schemathesis-report\AdminUsers\coverage
 ```
 
-## AdminUsers — fuzzing
+### 1.6.3 AdminUsers — fuzzing
 
 ```powershell
 schemathesis run .\openapi.json `
@@ -265,7 +269,7 @@ schemathesis run .\openapi.json `
   --report-html-path .\Schemathesis-report\AdminUsers\fuzzing
 ```
 
-## AdminUsers — stateful
+### 1.6.4 AdminUsers — stateful
 
 ```powershell
 schemathesis run .\openapi.json `
@@ -278,13 +282,13 @@ schemathesis run .\openapi.json `
   --report-html-path .\Schemathesis-report\AdminUsers\stateful
 ```
 
-# Auth tests
+## 1.7 Auth tests
 
 These runs select operations tagged `Auth`.
 
 Registration, login, and logout can change application state and trigger rate limits. Restore test data as needed between runs.
 
-## Auth — examples
+### 1.7.1 Auth — examples
 
 ```powershell
 schemathesis run .\openapi.json `
@@ -297,7 +301,7 @@ schemathesis run .\openapi.json `
   --report-html-path .\Schemathesis-report\Auth\examples
 ```
 
-## Auth — coverage
+### 1.7.2 Auth — coverage
 
 ```powershell
 schemathesis run .\openapi.json `
@@ -310,7 +314,7 @@ schemathesis run .\openapi.json `
   --report-html-path .\Schemathesis-report\Auth\coverage
 ```
 
-## Auth — fuzzing
+### 1.7.3 Auth — fuzzing
 
 ```powershell
 schemathesis run .\openapi.json `
@@ -323,7 +327,7 @@ schemathesis run .\openapi.json `
   --report-html-path .\Schemathesis-report\Auth\fuzzing
 ```
 
-## Auth — stateful
+### 1.7.4 Auth — stateful
 
 ```powershell
 schemathesis run .\openapi.json `
@@ -336,7 +340,7 @@ schemathesis run .\openapi.json `
   --report-html-path .\Schemathesis-report\Auth\stateful
 ```
 
-# Run all 12 combinations
+## 1.8 Run all 12 combinations
 
 Save the following script as:
 
@@ -437,7 +441,7 @@ Run the script from the Schemathesis directory:
 
 A non-zero exit code can indicate a test failure, a configuration problem, or another execution issue. Review the actual message rather than interpreting every non-zero result as a backend bug.
 
-# Report directory structure
+## 1.9 Report directory structure
 
 After successful report generation, the structure is:
 
@@ -480,7 +484,7 @@ Start-Process ".\Schemathesis-report\Account\fuzzing\index.html"
 
 Reports may not be generated if execution fails before the test run initializes, for example because of invalid CLI options.
 
-# Stateful testing limitations
+## 1.10 Stateful testing limitations
 
 Selecting the `stateful` phase does not automatically define a business workflow such as:
 
@@ -496,7 +500,7 @@ If a stateful run is skipped or cannot build useful sequences, inspect operation
 
 For complete business workflows, add dedicated authenticated integration tests or a customized stateful setup.
 
-# Troubleshooting
+## 1.11 Troubleshooting
 
 | Problem                                      | What to check                                                                                                                           |
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -510,7 +514,7 @@ For complete business workflows, add dedicated authenticated integration tests o
 | Connection refused or timeout                | Verify that the backend is running and the URL and port are correct. Disabling TLS verification does not fix connectivity problems.     |
 | HTML option is unavailable                   | Check the installed Schemathesis version and `schemathesis run --help`.                                                                 |
 
-# Repository hygiene
+## 1.12 Repository hygiene
 
 Do not commit virtual environments, generated reports, or credentials.
 
