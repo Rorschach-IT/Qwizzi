@@ -1,5 +1,7 @@
 import random
 import time
+from datetime import datetime
+from pathlib import Path
 
 from faker import Faker
 from playwright.sync_api import sync_playwright, Page
@@ -11,14 +13,15 @@ URL = "http://localhost:5173/login"
 ITERATIONS = 20
 DELAY_SECONDS = 1.0
 SUBMIT_SELECTOR = "button[type=submit], input[type=submit]"
-HEADLESS = False # Set to True to run the browser in headless mode
+HEADLESS = False  # Set to True to run the browser in headless mode
+LOG_FILE = Path(__file__).parent / "fill_form_field_trap_data.txt"
 # ==========================
 
 SKIP_TYPES = {"hidden", "submit", "button", "reset", "image", "file"}
 
 
 def value_for(ftype: str, hint: str) -> str:
-    """Dobiera dane na podstawie typu i nazwy/id/placeholdera pola."""
+    """Picks data based on the field type and its name/id/placeholder."""
     if ftype == "email" or "mail" in hint:
         return fake.email()
     if ftype == "password" or "pass" in hint or "haslo" in hint or "hasło" in hint:
@@ -46,7 +49,18 @@ def value_for(ftype: str, hint: str) -> str:
     return fake.word()
 
 
-def fill_form(page: Page) -> None:
+def field_label(field, hint: str, index: int) -> str:
+    """Returns a readable field name for the log."""
+    for attr in ("name", "id", "placeholder", "aria-label"):
+        value = field.get_attribute(attr)
+        if value:
+            return value
+    return f"field_{index}"
+
+
+def fill_form(page: Page) -> dict[str, str]:
+    """Fills in the form and returns the entered values (field name -> value)."""
+    filled: dict[str, str] = {}
     done_radio_groups = set()
     fields = page.locator("input, select, textarea")
 
@@ -65,16 +79,20 @@ def fill_form(page: Page) -> None:
             (field.get_attribute(a) or "")
             for a in ("name", "id", "placeholder", "autocomplete", "aria-label")
         ).lower()
+        label = field_label(field, hint, i)
 
         if tag == "select":
             options = field.locator("option").evaluate_all(
                 "els => els.map(e => e.value).filter(v => v !== '')"
             )
             if options:
-                field.select_option(random.choice(options))
+                chosen = random.choice(options)
+                field.select_option(chosen)
+                filled[label] = chosen
 
         elif ftype == "checkbox":
             field.check()
+            filled[label] = "checked"
 
         elif ftype == "radio":
             name = field.get_attribute("name")
@@ -82,13 +100,35 @@ def fill_form(page: Page) -> None:
                 continue
             done_radio_groups.add(name)
             group = page.locator(f'input[type="radio"][name="{name}"]')
-            group.nth(random.randrange(group.count())).check()
+            idx = random.randrange(group.count())
+            group.nth(idx).check()
+            filled[f"{name} (radio)"] = group.nth(idx).get_attribute("value") or f"option_{idx}"
 
         elif tag == "textarea":
-            field.fill(fake.paragraph(nb_sentences=3))
+            text = fake.paragraph(nb_sentences=3)
+            field.fill(text)
+            filled[label] = text
 
         else:
-            field.fill(value_for(ftype, hint))
+            value = value_for(ftype, hint)
+            field.fill(value)
+            filled[label] = value
+
+    return filled
+
+
+def log_attempt(n: int, data: dict[str, str], result: str, post_responses: list[str]) -> None:
+    """Appends an entry to the text log file."""
+    timestamp = datetime.now().isoformat(timespec="seconds")
+    lines = [f"[{timestamp}] Iteracja {n}/{ITERATIONS}"]
+    for key, value in data.items():
+        lines.append(f"  {key}: {value}")
+    lines.append(f"  Odpowiedzi POST: {', '.join(post_responses) if post_responses else 'brak'}")
+    lines.append(f"  Wynik: {result}")
+    lines.append("-" * 60)
+
+    with LOG_FILE.open("a", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
 
 
 def main() -> None:
@@ -96,19 +136,33 @@ def main() -> None:
         browser = p.chromium.launch(headless=HEADLESS, slow_mo=50)
         page = browser.new_page()
 
+        post_responses: list[str] = []
+        page.on(
+            "response",
+            lambda r: post_responses.append(f"{r.status} {r.url}")
+            if r.request.method == "POST"
+            else None,
+        )
+
         for n in range(1, ITERATIONS + 1):
+            data: dict[str, str] = {}
+            post_responses.clear()
             try:
                 page.goto(URL)
                 page.wait_for_load_state("domcontentloaded")
 
-                fill_form(page)
+                data = fill_form(page)
                 page.click(SUBMIT_SELECTOR)
                 page.wait_for_load_state("networkidle")
 
-                print(f"[{n}/{ITERATIONS}] wysłano, URL: {page.url}")
+                result = f"wysłano, URL: {page.url}"
+                print(f"[{n}/{ITERATIONS}] {result}")
+                log_attempt(n, data, result, list(post_responses))
             except Exception as e:
-                print(f"[{n}/{ITERATIONS}] błąd: {e}")
+                result = f"błąd: {e}"
+                print(f"[{n}/{ITERATIONS}] {result}")
                 page.screenshot(path=f"error_{n}.png")
+                log_attempt(n, data, result, list(post_responses))
 
             time.sleep(DELAY_SECONDS)
 

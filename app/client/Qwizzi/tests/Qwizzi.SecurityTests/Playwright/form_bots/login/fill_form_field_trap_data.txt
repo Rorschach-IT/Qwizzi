@@ -1,0 +1,156 @@
+[2026-11-30T14:50:50] Iteracja 1/20
+  email: indykawiktor@example.net
+  password: Test!jKjGC6xO(0O*
+  rememberMe: checked
+  website: aniela09
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:50:51] Iteracja 2/20
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:50:53] Iteracja 3/20
+  email: marcel36@example.com
+  password: Test!I&6wsmQq!(5w
+  rememberMe: checked
+  website: henkekalina
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:50:55] Iteracja 4/20
+  email: fryderykmatraszek@example.org
+  password: Test!W&+dn8Ri&oz9
+  rememberMe: checked
+  website: jobtymon
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:50:56] Iteracja 5/20
+  email: skubisdawid@example.org
+  password: Test!@X1vVO3y#h8z
+  rememberMe: checked
+  website: markoaleksander
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:50:58] Iteracja 6/20
+  email: marcinlesiewicz@example.org
+  password: Test!8sYtyAFg&GcB
+  rememberMe: checked
+  website: echolewka
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:50:59] Iteracja 7/20
+  email: witold19@example.org
+  password: Test!)sR5og1@JC4U
+  rememberMe: checked
+  website: majdakartur
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:51:01] Iteracja 8/20
+  email: leszcznatasza@example.org
+  password: Test!s8znPjyB0(Z7
+  rememberMe: checked
+  website: jbrachaczek
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:51:03] Iteracja 9/20
+  email: lobatadeusz@example.com
+  password: Test!tacOLUa(A+b5
+  rememberMe: checked
+  website: dylongjerzy
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:51:04] Iteracja 10/20
+  email: kacper18@example.com
+  password: Test!6(8%!C3d397o
+  rememberMe: checked
+  website: mgabka
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:51:06] Iteracja 11/20
+  email: krzysztofkrekora@example.net
+  password: Test!G&Zp^0UfVi6!
+  rememberMe: checked
+  website: wbereda
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:51:08] Iteracja 12/20
+  email: karolfranciszek@example.net
+  password: Test!TICx6H2w^32u
+  rememberMe: checked
+  website: danieldumala
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:51:09] Iteracja 13/20
+  email: strycharzleonard@example.org
+  password: Test!@4RRs7!r+7KB
+  rememberMe: checked
+  website: rleszkiewicz
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:51:11] Iteracja 14/20
+  email: szramajeremi@example.net
+  password: Test!JO*OZjCv1*x7
+  rememberMe: checked
+  website: michalwolk
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:51:12] Iteracja 15/20
+  email: cwieladek@example.org
+  password: Test!SCOZrs8z_54c
+  rememberMe: checked
+  website: angelika85
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:51:14] Iteracja 16/20
+  email: ksawery96@example.com
+  password: Test!%u8^FqbHisz1
+  rememberMe: checked
+  website: slichon
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:51:16] Iteracja 17/20
+  email: fmarkiel@example.org
+  password: Test!&3IBx2m_Ho!4
+  rememberMe: checked
+  website: agnieszkagryga
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:51:17] Iteracja 18/20
+  email: emakosz@example.net
+  password: Test!TJNFZcg4_0@K
+  rememberMe: checked
+  website: gumulamichal
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:51:19] Iteracja 19/20
+  email: oskar22@example.com
+  password: Test!^P3WYbLdK$88
+  rememberMe: checked
+  website: kgustaw
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
+[2026-11-30T14:51:21] Iteracja 20/20
+  email: mieszko72@example.com
+  password: Test!_NVLv&QnOs1!
+  rememberMe: checked
+  website: gstraszak
+  Odpowiedzi POST: brak
+  Wynik: wysłano, URL: http://localhost:5173/login
+------------------------------------------------------------
