@@ -43,8 +43,22 @@ This section describes how to setup developer or testing environment. Here you n
 
 ## Requirements
 
-> 1. Go to `app/api/Qwizzi/src/Qwizzi.Api`.
-> 2. Copy developer or tester connection string from `(developer/testing).env.example` or create your own config: `dotnet user-secrets set "ConnectionStrings" "(string)"`.
+Server side requires configuration data:
+
+> 1.  Go to `app/api/Qwizzi/src/Qwizzi.Api`.
+> 2.  Copy developer or tester connection string from `(developer/testing).env.example` or create your own config.
+> 3.  `dotnet user-secrets set "ConnectionStrings" "(string)"`.
+> 4.  If you want to import mocks to database, go to `app/api/Qwizzi/tools/Qwizzi.Seeder` and repeat the same command, add same postgresql secret.
+> 5.  `dotnet user-secrets set "DOTNET_TURNSTILE_SECRET_KEY" "(key)"`.
+> 6.  `dotnet user-secrets set "SecurityAlerts:Email:Username" "(usermane)"`.
+> 7.  `dotnet user-secrets set "SecurityAlerts:Email:Password" "(password)"`.
+> 8.  `dotnet user-secrets set "SecurityAlerts:Email:From" "(from)"`.
+> 9.  Go to `app/client/Qwizzi`.
+
+Client side also needs personal data:
+
+> 9. Set `"VITE_TURNSTILE_SITE_KEY=(key)"` in `.env.local`.
+> 10. Set `"BASE_URL=(url)"` in `.env`.
 
 ## How to run?
 
