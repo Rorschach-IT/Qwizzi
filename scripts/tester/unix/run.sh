@@ -68,6 +68,7 @@ start_step "Starting Docker containers from start/testing"
 cd "$DOCKER_PATH"
 docker compose -f docker-compose.testing.yml --env-file .env.testing up -d --build
 
+
 sleep 3
 echo "Docker containers started successfully."
 
